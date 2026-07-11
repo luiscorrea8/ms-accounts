@@ -10,6 +10,8 @@ import com.example.entity.enums.AccountType;
 import com.example.entity.enums.CustomerType;
 import com.example.service.AccountService;
 import com.example.service.CustomerService;
+import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
+import io.github.resilience4j.timelimiter.annotation.TimeLimiter;
 import lombok.extern.slf4j.Slf4j;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -29,6 +31,8 @@ public class AccountController {
 	CustomerService customerService;
 
 	@PostMapping("/create")
+	@CircuitBreaker(name = "accountApi", fallbackMethod = "fallbackCreateAccount")
+	@TimeLimiter(name = "accountApi")
 	public Mono<ResponseEntity<Account>> createAccount(@RequestBody Account accountCreate) {
 		log.info("Creating account: {}", accountCreate);
 
@@ -84,7 +88,14 @@ public class AccountController {
 			.map(createdAccount -> ResponseEntity.created(URI.create("/api/accounts/" + createdAccount.getId())).body(createdAccount));
 	}
 
+	public Mono<ResponseEntity<Account>> fallbackCreateAccount(Account accountCreate, Throwable t) {
+		log.error("Fallback for createAccount: {}", t.getMessage());
+		return Mono.just(ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build());
+	}
+
 	@GetMapping("/getById/{id}")
+	@CircuitBreaker(name = "accountApi", fallbackMethod = "fallbackGetAccountById")
+	@TimeLimiter(name = "accountApi")
 	public Mono<ResponseEntity<Account>> getAccountById(@PathVariable String id) {
 		log.info("Getting account by id: {}", id);
 		return accountService.getAccountById(id)
@@ -92,14 +103,28 @@ public class AccountController {
 				.defaultIfEmpty(ResponseEntity.notFound().build());
 	}
 
+	public Mono<ResponseEntity<Account>> fallbackGetAccountById(String id, Throwable t) {
+		log.error("Fallback for getAccountById with id {}: {}", id, t.getMessage());
+		return Mono.just(ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build());
+	}
+
 	@GetMapping("/all")
 	@ResponseStatus(HttpStatus.OK)
+	@CircuitBreaker(name = "accountApi", fallbackMethod = "fallbackGetAllAccounts")
+	@TimeLimiter(name = "accountApi")
 	public Flux<Account> getAllAccounts() {
 		log.info("Getting all accounts");
 		return accountService.getAllAccounts();
 	}
 
+	public Flux<Account> fallbackGetAllAccounts(Throwable t) {
+		log.error("Fallback for getAllAccounts: {}", t.getMessage());
+		return Flux.empty();
+	}
+
 	@PutMapping("/update")
+	@CircuitBreaker(name = "accountApi", fallbackMethod = "fallbackUpdateAccount")
+	@TimeLimiter(name = "accountApi")
 	public Mono<ResponseEntity<Account>> updateAccount(@RequestBody Account account) {
 		log.info("Updating account: {}", account);
 		return accountService.updateAccount(account)
@@ -107,11 +132,23 @@ public class AccountController {
 				.defaultIfEmpty(ResponseEntity.notFound().build());
 	}
 
+	public Mono<ResponseEntity<Account>> fallbackUpdateAccount(Account account, Throwable t) {
+		log.error("Fallback for updateAccount: {}", t.getMessage());
+		return Mono.just(ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build());
+	}
+
 	@DeleteMapping("/delete/{id}")
+	@CircuitBreaker(name = "accountApi", fallbackMethod = "fallbackDeleteAccount")
+	@TimeLimiter(name = "accountApi")
 	public Mono<ResponseEntity<String>> deleteAccount(@PathVariable String id) {
 		log.info("Deleting account with id: {}", id);
 		return accountService.deleteAccount(id)
 				.map(ResponseEntity::ok)
 				.defaultIfEmpty(ResponseEntity.notFound().build());
+	}
+
+	public Mono<ResponseEntity<String>> fallbackDeleteAccount(String id, Throwable t) {
+		log.error("Fallback for deleteAccount with id {}: {}", id, t.getMessage());
+		return Mono.just(ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body("Service not available."));
 	}
 }
